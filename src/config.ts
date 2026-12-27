@@ -5,8 +5,8 @@ export interface SyncConfig {
   version: string;
   /** Effective dependency ranges from package.json, with overrides applied. */
   dependencyRanges: Map<string, string>;
-  /** Explicit ignore rules keyed by package name. */
-  ignoreRules: Map<string, string>;
+  /** Package names to exclude from syncing into .github/dependabot.yml. */
+  ignoreRules: Set<string>;
   /** Extra ignore entries keyed by package name. */
   extraRules: Map<string, string>;
 }
@@ -37,6 +37,31 @@ function collectRanges(
       throw new Error(`${sourceLabel} entry for "${pkgName}" cannot be empty.`);
     }
     target.set(pkgName, trimmed);
+  }
+}
+
+function collectPackageNames(
+  source: unknown,
+  target: Set<string>,
+  sourceLabel: string,
+): void {
+  if (source === undefined) {
+    return;
+  }
+
+  if (!Array.isArray(source)) {
+    throw new Error(`${sourceLabel} must be an array of package name strings.`);
+  }
+
+  for (const entry of source) {
+    if (typeof entry !== "string") {
+      throw new Error(`${sourceLabel} entries must be strings.`);
+    }
+    const trimmed = entry.trim();
+    if (trimmed.length === 0) {
+      throw new Error(`${sourceLabel} entries cannot be empty.`);
+    }
+    target.add(trimmed);
   }
 }
 
@@ -101,9 +126,9 @@ export function loadSyncConfig(cwd: string): SyncConfig {
     `${overridePath} "dependencies.overrides"`,
   );
 
-  const ignoreRules = new Map<string, string>();
+  const ignoreRules = new Set<string>();
   const extraRules = new Map<string, string>();
-  collectRanges(
+  collectPackageNames(
     depsSection.ignores,
     ignoreRules,
     `${overridePath} "dependencies.ignores"`,

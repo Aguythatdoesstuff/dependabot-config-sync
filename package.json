@@ -1,6 +1,6 @@
 {
   "name": "dependabot-config-sync",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Synchronize package.json dependency ranges with .github/dependabot.yml while preserving comments and formatting.",
   "type": "module",
   "bin": {

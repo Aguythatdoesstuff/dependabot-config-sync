@@ -57,11 +57,11 @@ function buildIgnoreEntries(
   for (const [pkgName, range] of config.dependencyRanges) {
     merged.set(pkgName, range);
   }
-  for (const [pkgName, range] of config.ignoreRules) {
-    merged.set(pkgName, range);
-  }
   for (const [pkgName, range] of config.extraRules) {
     merged.set(pkgName, range);
+  }
+  for (const pkgName of config.ignoreRules) {
+    merged.delete(pkgName);
   }
 
   const seq = new YAMLSeq();

@@ -53,9 +53,12 @@ describe("syncDependabotConfig", () => {
     fs.writeFileSync(dependabotPath, initialYaml, "utf8");
 
     const report = syncDependabotConfig(dir, {
-      version: "0.1.0",
-      dependencyRanges: new Map([["yaml", "^2.8.0"]]),
-      ignoreRules: new Map([["@types/node", "^22.20.8"]]),
+      version: "0.2.0",
+      dependencyRanges: new Map([
+        ["yaml", "^2.8.0"],
+        ["@types/node", "^22.20.8"],
+      ]),
+      ignoreRules: new Set<string>(),
       extraRules: new Map([["my-extra", "^4.0.0"]]),
     });
 
@@ -68,6 +71,44 @@ describe("syncDependabotConfig", () => {
     expect(updatedYaml).toContain('">=2.8.0 <3.0.0"');
     expect(updatedYaml).toContain('">=22.20.8 <23.0.0"');
     expect(updatedYaml).toContain('">=4.0.0 <5.0.0"');
+  });
+
+  it("excludes packages listed in ignoreRules even if present in extras", () => {
+    const dir = createTempDir();
+    const ghDir = path.join(dir, ".github");
+    fs.mkdirSync(ghDir, { recursive: true });
+    const dependabotPath = path.join(ghDir, "dependabot.yml");
+
+    const initialYaml = [
+      "version: 2",
+      "updates:",
+      '  - package-ecosystem: "npm"',
+      '    directory: "/"',
+      "",
+    ].join("\n");
+    fs.writeFileSync(dependabotPath, initialYaml, "utf8");
+
+    const report = syncDependabotConfig(dir, {
+      version: "0.2.0",
+      dependencyRanges: new Map([
+        ["yaml", "^2.8.0"],
+        ["typescript", "^5.9.3"],
+      ]),
+      ignoreRules: new Set(["yaml", "my-extra"]),
+      extraRules: new Map([
+        ["my-extra", "^4.0.0"],
+        ["vitest", "^5.1.2"],
+      ]),
+    });
+
+    expect(report.updated).toBe(true);
+    expect(report.packages).toEqual(["typescript", "vitest"]);
+
+    const updatedYaml = fs.readFileSync(dependabotPath, "utf8");
+    expect(updatedYaml).not.toContain("dependency-name: yaml");
+    expect(updatedYaml).not.toContain("dependency-name: my-extra");
+    expect(updatedYaml).toContain("dependency-name: typescript");
+    expect(updatedYaml).toContain("dependency-name: vitest");
   });
 
   it("returns updated: false when rendered YAML is unchanged", () => {
@@ -90,9 +131,9 @@ describe("syncDependabotConfig", () => {
     fs.writeFileSync(dependabotPath, initialYaml, "utf8");
 
     const report = syncDependabotConfig(dir, {
-      version: "0.1.0",
+      version: "0.2.0",
       dependencyRanges: new Map([["yaml", "^2.8.0"]]),
-      ignoreRules: new Map(),
+      ignoreRules: new Set<string>(),
       extraRules: new Map(),
     });
 
@@ -108,9 +149,9 @@ describe("syncDependabotConfig", () => {
 
     expect(() =>
       syncDependabotConfig(dir, {
-        version: "0.1.0",
+        version: "0.2.0",
         dependencyRanges: new Map([["yaml", "^2.8.0"]]),
-        ignoreRules: new Map(),
+        ignoreRules: new Set<string>(),
         extraRules: new Map(),
       }),
     ).toThrow(/missing a valid "updates" sequence/);

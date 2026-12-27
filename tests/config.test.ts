@@ -44,13 +44,13 @@ describe("readCliVersion", () => {
 });
 
 describe("loadSyncConfig", () => {
-  it("collects dependency sections and applies overrides and extras", () => {
+  it("collects dependency sections and applies overrides, ignores, and extras", () => {
     const dir = createTempDir();
     fs.writeFileSync(
       path.join(dir, "package.json"),
       JSON.stringify({
         name: "demo",
-        version: "0.1.0",
+        version: "0.2.0",
         dependencies: { yaml: "^2.8.0" },
         devDependencies: { typescript: "^5.9.3" },
         overrides: { typescript: "^5.8.0" },
@@ -62,7 +62,7 @@ describe("loadSyncConfig", () => {
       JSON.stringify({
         dependencies: {
           overrides: { yaml: "^2.7.0" },
-          ignores: { "@types/node": "^22.20.8" },
+          ignores: [" @types/node ", "yaml"],
           extras: { "my-extra-pkg": "^1.0.0" },
         },
       }),
@@ -70,11 +70,39 @@ describe("loadSyncConfig", () => {
     );
 
     const config = loadSyncConfig(dir);
-    expect(config.version).toBe("0.1.0");
+    expect(config.version).toBe("0.2.0");
     expect(config.dependencyRanges.get("yaml")).toBe("^2.7.0");
     expect(config.dependencyRanges.get("typescript")).toBe("^5.8.0");
-    expect(config.ignoreRules.get("@types/node")).toBe("^22.20.8");
+    expect(config.ignoreRules).toEqual(new Set(["@types/node", "yaml"]));
     expect(config.extraRules.get("my-extra-pkg")).toBe("^1.0.0");
+  });
+
+  it("fails fast on non-array or invalid entries in dependencies.ignores", () => {
+    const dir = createTempDir();
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ name: "demo", version: "0.2.0" }),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dir, ".dependabot-sync.json"),
+      JSON.stringify({ dependencies: { ignores: { yaml: "^2.8.0" } } }),
+      "utf8",
+    );
+
+    expect(() => loadSyncConfig(dir)).toThrow(
+      /"dependencies\.ignores" must be an array of package name strings/,
+    );
+
+    fs.writeFileSync(
+      path.join(dir, ".dependabot-sync.json"),
+      JSON.stringify({ dependencies: { ignores: ["   "] } }),
+      "utf8",
+    );
+
+    expect(() => loadSyncConfig(dir)).toThrow(
+      /"dependencies\.ignores" entries cannot be empty/,
+    );
   });
 
   it("fails fast on malformed dependencies section in .dependabot-sync.json", () => {
