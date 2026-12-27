@@ -16,7 +16,8 @@
     "build": "tsc -p tsconfig.json",
     "prepublishOnly": "npm run build && npm test",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dcs": "dcs"
   },
   "keywords": [
     "dependabot",
@@ -50,6 +51,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "dependabot-config-sync": "^0.1.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }
