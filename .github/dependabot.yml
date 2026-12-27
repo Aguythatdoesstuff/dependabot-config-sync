@@ -10,6 +10,9 @@ updates:
     schedule:
       interval: "weekly"
     ignore:
+      - dependency-name: vitest
+        versions:
+          - ">=5.1.2 <6.0.0"
       - dependency-name: yaml
         versions:
           - ">=2.8.0 <3.0.0"
