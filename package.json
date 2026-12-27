@@ -1,0 +1,49 @@
+{
+  "name": "dependabot-config-sync",
+  "version": "0.1.0",
+  "description": "Synchronize package.json dependency ranges with .github/dependabot.yml while preserving comments and formatting.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "bin": {
+    "dependabot-config-sync": "./dist/cli.js",
+    "dcs": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test"
+  },
+  "keywords": [
+    "dependabot",
+    "dependabot-yml",
+    "github",
+    "cli",
+    "config",
+    "sync",
+    "ignore-rules",
+    "semver",
+    "yaml"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Aguythatdoesstuff/dependabot-config-sync.git"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "yaml": "^2.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}
