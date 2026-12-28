@@ -4,8 +4,8 @@
   "description": "Synchronize package.json dependency ranges with .github/dependabot.yml while preserving comments and formatting.",
   "type": "module",
   "bin": {
-    "dependabot-config-sync": "./dist/cli.js",
-    "dcs": "./dist/cli.js"
+    "dependabot-config-sync": "dist/cli.js",
+    "dcs": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -37,7 +37,7 @@
   "homepage": "https://github.com/Aguythatdoesstuff/dependabot-config-sync#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Aguythatdoesstuff/dependabot-config-sync.git"
+    "url": "git+https://github.com/Aguythatdoesstuff/dependabot-config-sync.git"
   },
   "bugs": {
     "url": "https://github.com/Aguythatdoesstuff/dependabot-config-sync/issues"
