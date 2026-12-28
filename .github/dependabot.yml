@@ -18,7 +18,7 @@ updates:
           - ">=22.20.8 <23.0.0"
       - dependency-name: dependabot-config-sync
         versions:
-          - ">=0.1.0 <1.0.0"
+          - ">=0.2.0 <1.0.0"
       - dependency-name: typescript
         versions:
           - ">=7.1.2 <8.0.0"
