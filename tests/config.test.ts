@@ -71,10 +71,65 @@ describe("loadSyncConfig", () => {
 
     const config = loadSyncConfig(dir);
     expect(config.version).toBe("0.2.0");
+    expect(config.packageDependencies).toEqual(new Set(["yaml", "typescript"]));
     expect(config.dependencyRanges.get("yaml")).toBe("^2.7.0");
     expect(config.dependencyRanges.get("typescript")).toBe("^5.8.0");
+    expect(config.overrideRules).toEqual(new Map([["yaml", "^2.7.0"]]));
     expect(config.ignoreRules).toEqual(new Set(["@types/node", "yaml"]));
     expect(config.extraRules.get("my-extra-pkg")).toBe("^1.0.0");
+  });
+
+  it("loads custom config via configPath and replaces default .dependabot-sync.json", () => {
+    const dir = createTempDir();
+    const customDir = path.join(dir, "custom configs");
+    fs.mkdirSync(customDir, { recursive: true });
+    const customConfigPath = path.join(customDir, "sync rules.json");
+
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        name: "demo",
+        version: "0.2.0",
+        dependencies: { yaml: "^2.8.0", zod: "^3.23.0" },
+      }),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dir, ".dependabot-sync.json"),
+      JSON.stringify({
+        dependencies: {
+          ignores: ["yaml"],
+        },
+      }),
+      "utf8",
+    );
+    fs.writeFileSync(
+      customConfigPath,
+      JSON.stringify({
+        dependencies: {
+          ignores: ["zod"],
+          extras: { vitest: "^5.0.0" },
+        },
+      }),
+      "utf8",
+    );
+
+    const config = loadSyncConfig(dir, { configPath: customConfigPath });
+    expect(config.ignoreRules).toEqual(new Set(["zod"]));
+    expect(config.extraRules).toEqual(new Map([["vitest", "^5.0.0"]]));
+  });
+
+  it("fails fast when explicit configPath does not exist", () => {
+    const dir = createTempDir();
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ name: "demo", version: "0.2.0" }),
+      "utf8",
+    );
+
+    expect(() =>
+      loadSyncConfig(dir, { configPath: path.join(dir, "missing-config.json") }),
+    ).toThrow(/Failed to read/);
   });
 
   it("fails fast on non-array or invalid entries in dependencies.ignores", () => {

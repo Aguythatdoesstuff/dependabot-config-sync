@@ -8,6 +8,15 @@ export interface DependabotSyncReport {
   filePath: string;
   updated: boolean;
   packages: string[];
+  content: string;
+  previousContent: string;
+}
+
+export interface DependabotValidationReport {
+  filePath: string;
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
 }
 
 /**
@@ -74,17 +83,11 @@ function buildIgnoreEntries(
   return { seq, packages };
 }
 
-/**
- * Replaces ignore entries in .github/dependabot.yml using package.json ranges
- * and .dependabot-sync.json (ignores, overrides, extras) while preserving
- * comments and formatting.
- */
-export function syncDependabotConfig(
-  cwd: string,
-  config: SyncConfig,
-): DependabotSyncReport {
-  const filePath = path.join(cwd, ".github", "dependabot.yml");
-
+function readDependabotDocument(filePath: string): {
+  source: string;
+  doc: ReturnType<typeof parseDocument>;
+  updatesNode: YAMLSeq;
+} {
   let source: string;
   try {
     source = fs.readFileSync(filePath, "utf8");
@@ -101,6 +104,22 @@ export function syncDependabotConfig(
   if (!isSeq(updatesNode)) {
     throw new Error(`${filePath} is missing a valid "updates" sequence.`);
   }
+
+  return { source, doc, updatesNode };
+}
+
+/**
+ * Computes proposed updates to .github/dependabot.yml and optionally writes
+ * them to disk when `write` is true.
+ */
+export function syncDependabotConfig(
+  cwd: string,
+  config: SyncConfig,
+  options: { write?: boolean } = {},
+): DependabotSyncReport {
+  const write = options.write ?? true;
+  const filePath = path.join(cwd, ".github", "dependabot.yml");
+  const { source, doc, updatesNode } = readDependabotDocument(filePath);
 
   const changedPackages = new Set<string>();
   let updateEntriesSeen = 0;
@@ -123,23 +142,105 @@ export function syncDependabotConfig(
   }
 
   if (updateEntriesSeen === 0) {
-    return { filePath, updated: false, packages: [] };
+    return {
+      filePath,
+      updated: false,
+      packages: [],
+      content: source,
+      previousContent: source,
+    };
   }
 
   const rendered = doc.toString({ indent: 2, lineWidth: 0 });
   if (rendered === source) {
-    return { filePath, updated: false, packages: [] };
+    return {
+      filePath,
+      updated: false,
+      packages: [],
+      content: source,
+      previousContent: source,
+    };
   }
 
-  try {
-    fs.writeFileSync(filePath, rendered, "utf8");
-  } catch (err) {
-    throw new Error(`Failed to write ${filePath}: ${getErrorMessage(err)}`);
+  if (write) {
+    try {
+      fs.writeFileSync(filePath, rendered, "utf8");
+    } catch (err) {
+      throw new Error(`Failed to write ${filePath}: ${getErrorMessage(err)}`);
+    }
   }
 
   return {
     filePath,
     updated: true,
     packages: Array.from(changedPackages),
+    content: rendered,
+    previousContent: source,
+  };
+}
+
+/**
+ * Validates .github/dependabot.yml syntax, structure, target directories on
+ * disk, and consistency between config ignore/override rules and package.json.
+ */
+export function validateDependabotConfig(
+  cwd: string,
+  config: SyncConfig,
+): DependabotValidationReport {
+  const filePath = path.join(cwd, ".github", "dependabot.yml");
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  let updatesNode: YAMLSeq | undefined;
+  try {
+    const parsed = readDependabotDocument(filePath);
+    updatesNode = parsed.updatesNode;
+  } catch (err) {
+    errors.push(getErrorMessage(err));
+  }
+
+  if (updatesNode !== undefined) {
+    for (const updateEntry of updatesNode.items) {
+      if (!isMap(updateEntry)) {
+        errors.push(`${filePath} contains a non-mapping entry in "updates".`);
+        continue;
+      }
+
+      const rawDirectory = updateEntry.get("directory");
+      if (typeof rawDirectory !== "string" || rawDirectory.trim().length === 0) {
+        errors.push(`${filePath} update entry is missing a valid string "directory".`);
+        continue;
+      }
+
+      const resolvedTarget = path.resolve(cwd, rawDirectory.replace(/^\/+/, ""));
+      if (!fs.existsSync(resolvedTarget)) {
+        errors.push(
+          `${filePath} references missing target directory "${rawDirectory}" (${resolvedTarget}).`,
+        );
+      }
+    }
+  }
+
+  for (const pkgName of config.ignoreRules) {
+    if (!config.packageDependencies.has(pkgName)) {
+      warnings.push(
+        `Ignore rule "${pkgName}" is not present in package.json dependencies.`,
+      );
+    }
+  }
+
+  for (const pkgName of config.overrideRules.keys()) {
+    if (!config.packageDependencies.has(pkgName)) {
+      warnings.push(
+        `Override rule "${pkgName}" is not present in package.json dependencies.`,
+      );
+    }
+  }
+
+  return {
+    filePath,
+    valid: errors.length === 0,
+    errors,
+    warnings,
   };
 }

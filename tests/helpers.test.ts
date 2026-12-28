@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { getErrorMessage, readJsonObject } from "../src/helpers.js";
+import { createUnifiedDiff, getErrorMessage, readJsonObject } from "../src/helpers.js";
 
 const tempDirs: string[] = [];
 
@@ -73,5 +73,36 @@ describe("readJsonObject", () => {
     const filePath = path.join(dir, "pkg.json");
     fs.writeFileSync(filePath, '{"name":"demo","version":"0.1.0"}', "utf8");
     expect(readJsonObject(filePath)).toEqual({ name: "demo", version: "0.1.0" });
+  });
+});
+
+describe("createUnifiedDiff", () => {
+  it("returns null when contents are identical", () => {
+    const text = "version: 2\nupdates: []\n";
+    expect(createUnifiedDiff(".github/dependabot.yml", text, text)).toBeNull();
+  });
+
+  it("formats a unified diff with a/ b/ headers and 3 context lines", () => {
+    const before = ["line1", "line2", "line3", "line4", "line5", "line6", "line7"].join(
+      "\n",
+    );
+    const after = [
+      "line1",
+      "line2",
+      "line3",
+      "line4-updated",
+      "line5",
+      "line6",
+      "line7",
+    ].join("\n");
+
+    const diff = createUnifiedDiff(".github/dependabot.yml", before, after);
+    expect(diff).not.toBeNull();
+    expect(diff).toContain("--- a/.github/dependabot.yml");
+    expect(diff).toContain("+++ b/.github/dependabot.yml");
+    expect(diff).toContain(" line1");
+    expect(diff).toContain("-line4");
+    expect(diff).toContain("+line4-updated");
+    expect(diff).toContain(" line7");
   });
 });

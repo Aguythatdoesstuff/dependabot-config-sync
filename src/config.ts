@@ -5,10 +5,18 @@ export interface SyncConfig {
   version: string;
   /** Effective dependency ranges from package.json, with overrides applied. */
   dependencyRanges: Map<string, string>;
+  /** Package names from package.json (before overrides/extras). */
+  packageDependencies: Set<string>;
   /** Package names to exclude from syncing into .github/dependabot.yml. */
   ignoreRules: Set<string>;
+  /** Override entries keyed by package name from config. */
+  overrideRules: Map<string, string>;
   /** Extra ignore entries keyed by package name. */
   extraRules: Map<string, string>;
+}
+
+export interface LoadSyncConfigOptions {
+  configPath?: string;
 }
 
 function isStringRecord(value: unknown): value is Record<string, string> {
@@ -83,10 +91,14 @@ export function readCliVersion(packageRoot: string): string {
 }
 
 /**
- * Loads package.json dependency ranges and optional .dependabot-sync.json
- * rules (dependencies.ignores, dependencies.overrides, dependencies.extras).
+ * Loads package.json dependency ranges and .dependabot-sync.json rules
+ * (ignores, overrides, extras). When `options.configPath` is provided, it
+ * must exist and replaces the default root config lookup.
  */
-export function loadSyncConfig(cwd: string): SyncConfig {
+export function loadSyncConfig(
+  cwd: string,
+  options: LoadSyncConfigOptions = {},
+): SyncConfig {
   const pkgPath = path.join(cwd, "package.json");
   const pkg = readJsonObject(pkgPath);
   if (!pkg) {
@@ -103,8 +115,14 @@ export function loadSyncConfig(cwd: string): SyncConfig {
   collectRanges(pkg.resolutions, dependencyRanges, `${pkgPath} "resolutions"`);
   collectRanges(pkg.overrides, dependencyRanges, `${pkgPath} "overrides"`);
 
-  const overridePath = path.join(cwd, ".dependabot-sync.json");
-  const overrideDoc = readJsonObject(overridePath, true);
+  const packageDependencies = new Set<string>(dependencyRanges.keys());
+
+  const hasExplicitConfig = options.configPath !== undefined;
+  const configFilePath = hasExplicitConfig
+    ? path.resolve(cwd, options.configPath as string)
+    : path.join(cwd, ".dependabot-sync.json");
+
+  const overrideDoc = readJsonObject(configFilePath, !hasExplicitConfig);
   let depsSection: Record<string, unknown> = {};
 
   if (overrideDoc !== undefined) {
@@ -112,37 +130,44 @@ export function loadSyncConfig(cwd: string): SyncConfig {
     if (rawDeps !== undefined) {
       if (!rawDeps || typeof rawDeps !== "object" || Array.isArray(rawDeps)) {
         throw new Error(
-          `${overridePath} "dependencies" must be an object when provided.`,
+          `${configFilePath} "dependencies" must be an object when provided.`,
         );
       }
       depsSection = rawDeps as Record<string, unknown>;
     }
   }
 
-  // Overrides replace package.json ranges before translation.
+  const overrideRules = new Map<string, string>();
   collectRanges(
     depsSection.overrides,
-    dependencyRanges,
-    `${overridePath} "dependencies.overrides"`,
+    overrideRules,
+    `${configFilePath} "dependencies.overrides"`,
   );
+
+  // Overrides replace package.json ranges before translation.
+  for (const [pkgName, range] of overrideRules) {
+    dependencyRanges.set(pkgName, range);
+  }
 
   const ignoreRules = new Set<string>();
   const extraRules = new Map<string, string>();
   collectPackageNames(
     depsSection.ignores,
     ignoreRules,
-    `${overridePath} "dependencies.ignores"`,
+    `${configFilePath} "dependencies.ignores"`,
   );
   collectRanges(
     depsSection.extras,
     extraRules,
-    `${overridePath} "dependencies.extras"`,
+    `${configFilePath} "dependencies.extras"`,
   );
 
   return {
     version: pkg.version.trim(),
     dependencyRanges,
+    packageDependencies,
     ignoreRules,
+    overrideRules,
     extraRules,
   };
 }
